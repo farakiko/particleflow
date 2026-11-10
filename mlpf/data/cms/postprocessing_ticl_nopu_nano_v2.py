@@ -15,6 +15,7 @@ import multiprocessing
 """
    python3 postprocessing_ticl_nopu_nano_hacking_etaWindow.py --input NanoAOD.root --output tmp/test_nano.pkl --num-events 100 --max-files 5
 
+noGSF: GSF tracks are skipped entirely (USE_GSF = False below); everything else is unchanged.
 """
 
 os.environ["OMP_NUM_THREADS"] = "1"
@@ -65,6 +66,12 @@ DR_MAX_OTHER = 99999   # everything else                    -- dR matching effec
 
 TRACK_ETA_MIN = 1.48
 TRACK_ETA_MAX = 3.0
+
+# noGSF: GSF tracks are neither input elements nor SimTICLCandidate anchors (many are fakes
+# outside Z->ee). Electrons then anchor to their GeneralTrack(s), or to EM tracksters when they
+# have no track, through the unchanged split_caloparticles logic. Xelem keeps the same schema
+# (track_gsf_type is still written, but is now 0 everywhere).
+USE_GSF = False
 
 
 def _dr_threshold(abs_pid):
@@ -1073,7 +1080,8 @@ def make_graph(ev, iev, use_superclustering=False):
         ))
     g.add_nodes_from(track_nodes)
 
-    n_gsftracks = len(ev["gsf_track_ptMode"])
+    # noGSF: n_gsftracks = 0 adds no GSF nodes and skips the TICLCandidate->GSF edges below
+    n_gsftracks = len(ev["gsf_track_ptMode"]) if USE_GSF else 0
     gsf_offset = n_ts + n_tracks + (n_ts_eg if use_superclustering else 0)
     for igsf in range(n_gsftracks):
         g.add_node(
@@ -1132,8 +1140,9 @@ def make_graph(ev, iev, use_superclustering=False):
                                              use_superclustering=use_superclustering)
     all_connections = (collect_hadronic_connections(ev, matched_simcand_indices) +
                        em_connections +
-                       collect_track_connections(ev, matched_simcand_indices)
-                       + collect_gsf_track_connections(ev, matched_simcand_indices, use_superclustering))
+                       collect_track_connections(ev, matched_simcand_indices))
+    if USE_GSF:  # noGSF: no SimTICLCandidate->GSF anchors, so electrons fall through to their tracks
+        all_connections += collect_gsf_track_connections(ev, matched_simcand_indices, use_superclustering)
     split_cps = split_caloparticles(all_connections, ev, use_superclustering)
 
     em_ts_indices = set(conn["element_idx"] for conn in em_connections)
