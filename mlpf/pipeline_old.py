@@ -55,7 +55,7 @@ def get_parser():
     parser_train.add_argument("--lr-schedule", type=str, default=None, choices=["constant", "cosinedecay", "onecycle", "reduce_lr_on_plateau"])
     parser_train.add_argument("--optimizer", type=str, default=None, choices=["adamw", "sgd", "lamb"])
     parser_train.add_argument("--weight-decay", type=float, default=None, help="Weight decay for the optimizer")
-    parser_train.add_argument("--conv-type", type=str, default=None, choices=["attention", "gnn_lsh"])
+    parser_train.add_argument("--conv-type", type=str, default=None, choices=["attention", "gnn_lsh", "heptv2"])
     parser_train.add_argument("--num-convs", type=int, default=None, help="Number of GNN/Attention layers")
     parser_train.add_argument("--ntrain", type=int, default=None, help="Number of training samples to use")
     parser_train.add_argument("--nvalid", type=int, default=None, help="Number of validation samples to use")

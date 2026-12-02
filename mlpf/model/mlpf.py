@@ -328,6 +328,13 @@ class MLPF(nn.Module):
         use_simplified_attention=False,
         export_onnx_fused=False,
         save_attention=False,
+        # heptv2 specific parameters (ported from ticl-integration f8c9d0dc)
+        pe_type="learned",
+        block_size=100,
+        n_hashes=3,
+        num_regions=140,
+        num_w_per_dist=10,
+        mlp_ratio=4.0,
     ):
         super(MLPF, self).__init__()
 
@@ -420,6 +427,31 @@ class MLPF(nn.Module):
                     }
                     self.conv_id.append(CombinedGraphLayer(**gnn_conf))
                     self.conv_reg.append(CombinedGraphLayer(**gnn_conf))
+            elif self.conv_type == "heptv2":
+                # same construction as ticl-integration f8c9d0dc; imported here since heptv2 needs einops
+                from mlpf.model.heptv2 import HEPTv2Layer
+
+                self.conv_id = nn.ModuleList()
+                self.conv_reg = nn.ModuleList()
+                heptv2_conf = {
+                    "pe_type": pe_type,
+                    "block_size": block_size,
+                    "n_hashes": n_hashes,
+                    "num_regions": num_regions,
+                    "num_w_per_dist": num_w_per_dist,
+                    "mlp_ratio": mlp_ratio,
+                }
+                for i in range(self.num_convs):
+                    self.conv_id.append(
+                        HEPTv2Layer(
+                            name=f"heptv2_id_{i}", embedding_dim=embedding_dim, num_heads=num_heads, width=width, dropout=dropout_ff, **heptv2_conf
+                        )
+                    )
+                    self.conv_reg.append(
+                        HEPTv2Layer(
+                            name=f"heptv2_reg_{i}", embedding_dim=embedding_dim, num_heads=num_heads, width=width, dropout=dropout_ff, **heptv2_conf
+                        )
+                    )
 
         if self.learned_representation_mode == "concat":
             decoding_dim = self.num_convs * embedding_dim
@@ -479,11 +511,12 @@ class MLPF(nn.Module):
         if self.num_convs != 0:
             for num, conv in enumerate(self.conv_id):
                 conv_input = embedding_id if num == 0 else embeddings_id[-1]
-                out_padded = conv(conv_input, mask, embedding_id)
+                # heptv2 hashes on (eta, phi) taken from the raw input features
+                out_padded = conv(conv_input, mask, X_features if self.conv_type == "heptv2" else embedding_id)
                 embeddings_id.append(out_padded)
             for num, conv in enumerate(self.conv_reg):
                 conv_input = embedding_reg if num == 0 else embeddings_reg[-1]
-                out_padded = conv(conv_input, mask, embedding_reg)
+                out_padded = conv(conv_input, mask, X_features if self.conv_type == "heptv2" else embedding_reg)
                 embeddings_reg.append(out_padded)
         else:
             embeddings_id.append(embedding_id)
