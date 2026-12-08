@@ -758,6 +758,8 @@ def run(rank: Union[int, str], world_size: int, config: dict, outdir: str, logfi
         "energy_mode": config["model"]["energy_mode"],
         "elemtypes_nonzero": ELEM_TYPES_NONZERO[config["dataset"]],
         "learned_representation_mode": config["model"]["learned_representation_mode"],
+        # the model sub-config may not repeat conv_type (e.g. the heptv2 block); without this MLPF falls back to attention
+        "conv_type": config["conv_type"],
         **config["model"][config["conv_type"]],
     }
 
